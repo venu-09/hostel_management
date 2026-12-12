@@ -56,6 +56,14 @@ async function removePreviousDemo() {
 }
 
 async function main() {
+  // `--if-missing` (used by the Vercel build) keeps an existing demo intact.
+  if (process.argv.includes("--if-missing")) {
+    const existing = await db.user.findUnique({ where: { email: DEMO_ACCOUNTS[0].email } });
+    if (existing) {
+      console.log("Demo organization already present; skipping seed.");
+      return;
+    }
+  }
   console.log("Seeding demo organization…");
   await removePreviousDemo();
   const passwordHash = await hashPassword(DEMO_PASSWORD);
