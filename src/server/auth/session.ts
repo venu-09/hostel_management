@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { createHash } from "node:crypto";
 import { jwtVerify, SignJWT } from "jose";
 import { db } from "@/lib/db";
 import type { Ctx } from "./context";
@@ -10,12 +11,24 @@ import { can, homePathFor, type Permission } from "./permissions";
 export const SESSION_COOKIE = "hh_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 
+/**
+ * AUTH_SECRET signs session tokens. When it is not configured (for example a
+ * one-click hosted deploy), the key is derived from DATABASE_URL, which is
+ * itself a secret: whoever holds it already controls every session record.
+ */
 function secretKey(): Uint8Array {
   const secret = process.env.AUTH_SECRET;
-  if (!secret || secret.length < 32) {
-    throw new Error("AUTH_SECRET must be set to a random string of at least 32 characters");
+  if (secret) {
+    if (secret.length < 32) {
+      throw new Error("AUTH_SECRET must be a random string of at least 32 characters");
+    }
+    return new TextEncoder().encode(secret);
   }
-  return new TextEncoder().encode(secret);
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) {
+    throw new Error("Set AUTH_SECRET (or DATABASE_URL) before signing sessions");
+  }
+  return createHash("sha256").update(`hostelhub-session:${databaseUrl}`).digest();
 }
 
 interface SessionClaims {
