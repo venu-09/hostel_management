@@ -13,12 +13,25 @@ function createClient() {
 
 type Client = ReturnType<typeof createClient>;
 
-// Reuse one client across hot reloads in development.
+// One client per server instance (and across hot reloads in development).
 const globalForPrisma = globalThis as unknown as { prisma?: Client };
 
-export const db: Client = globalForPrisma.prisma ?? createClient();
+function getClient(): Client {
+  globalForPrisma.prisma ??= createClient();
+  return globalForPrisma.prisma;
+}
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = db;
+/**
+ * Created lazily on first use, not at import: `next build` imports every
+ * route to read its configuration, and the build must not need a database.
+ */
+export const db: Client = new Proxy({} as Client, {
+  get(_target, property) {
+    const client = getClient();
+    const value = Reflect.get(client, property, client);
+    return typeof value === "function" ? value.bind(client) : value;
+  },
+});
 
 /** The client type passed into interactive transactions. */
 export type Tx = Omit<Client, "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends">;
